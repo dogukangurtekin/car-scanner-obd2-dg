@@ -1,14 +1,14 @@
-import { PIDS, GPS_PID, PID_BY_ID, PID_BY_KEY, STATUS_PID, DEFAULT_CHARTS, EXTRA_NAMES, alertOf } from './pids.js?v=46';
-import { SerialTransport, BleTransport, SimTransport } from './transport.js?v=46';
-import { ELM } from './elm.js?v=46';
-import { decodeVin, carLabel, lookupNhtsa } from './vin.js?v=46';
-import { dtcDescribe } from './dtc.js?v=46';
-import { scanModules } from './scan.js?v=46';
-import { drawGauge, drawLine } from './charts.js?v=46';
-import { loadSettings, saveSettings, activeProfile, conv, show, fuelFlowLps } from './calc.js?v=46';
-import { saveTrip, tserSave } from './store.js?v=46';
-import { initExtra } from './extra.js?v=46';
-import { initCloud, pushPending } from './cloud.js?v=46';
+import { PIDS, GPS_PID, PID_BY_ID, PID_BY_KEY, STATUS_PID, DEFAULT_CHARTS, EXTRA_NAMES, alertOf } from './pids.js?v=47';
+import { SerialTransport, BleTransport, SimTransport } from './transport.js?v=47';
+import { ELM } from './elm.js?v=47';
+import { decodeVin, carLabel, lookupNhtsa } from './vin.js?v=47';
+import { dtcDescribe } from './dtc.js?v=47';
+import { scanModules } from './scan.js?v=47';
+import { drawGauge, drawLine } from './charts.js?v=47';
+import { loadSettings, saveSettings, activeProfile, conv, show, fuelFlowLps } from './calc.js?v=47';
+import { saveTrip, tserSave } from './store.js?v=47';
+import { initExtra } from './extra.js?v=47';
+import { initCloud, pushPending } from './cloud.js?v=47';
 
 const $ = (s) => document.querySelector(s);
 const now = () => performance.now() / 1000;

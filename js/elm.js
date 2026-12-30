@@ -1,6 +1,6 @@
-import { PIDS, STATUS_PID } from './pids.js?v=46';
-import { decodeDtcs } from './dtc.js?v=46';
-import { dtcsFromCan } from './scan.js?v=46';
+import { PIDS, STATUS_PID } from './pids.js?v=47';
+import { decodeDtcs } from './dtc.js?v=47';
+import { dtcsFromCan } from './scan.js?v=47';
 
 const clean = (l) => l.replace(/^\d+:/, '').replace(/\s+/g, '').toUpperCase();
 const hexBytes = (s) => (s.match(/../g) || []).map((h) => parseInt(h, 16));

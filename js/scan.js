@@ -1,5 +1,5 @@
 // CAN yanıtlarını (başlıklar açıkken) birleştirme ve tüm kontrol ünitelerinde arıza kodu taraması (yalnızca okuma)
-import { decodeDtcs } from './dtc.js?v=46';
+import { decodeDtcs } from './dtc.js?v=47';
 
 const bytesOf = (s) => (s.match(/../g) || []).map((h) => parseInt(h, 16));
 const hex = (n, w = 2) => n.toString(16).toUpperCase().padStart(w, '0');

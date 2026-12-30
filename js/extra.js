@@ -1,11 +1,11 @@
-import { PIDS, PID_BY_KEY, PID_BY_ID } from './pids.js?v=46';
-import { dtcDescribe } from './dtc.js?v=46';
-import { drawBars, drawLine, drawCombo } from './charts.js?v=46';
-import { conv, consConv, show, activeProfile, fuelFlowLps, estimateHp, FUEL, DEFAULT_PROFILE } from './calc.js?v=46';
-import { decodeReadiness, decodeMode06, MID_NAMES } from './monitors.js?v=46';
-import { PerfEngine, TESTS } from './perf.js?v=46';
-import { removeRemote, removeRemoteRec, pushRecs } from './cloud.js?v=46';
-import { loadTrips, clearTrips, deleteTrip, tserGet, tserDelete, tserClear, SER_LEGACY, loadPerf, savePerf, recSave, recList, recRows, recDelete } from './store.js?v=46';
+import { PIDS, PID_BY_KEY, PID_BY_ID } from './pids.js?v=47';
+import { dtcDescribe } from './dtc.js?v=47';
+import { drawBars, drawLine, drawCombo } from './charts.js?v=47';
+import { conv, consConv, show, activeProfile, fuelFlowLps, estimateHp, FUEL, DEFAULT_PROFILE } from './calc.js?v=47';
+import { decodeReadiness, decodeMode06, MID_NAMES } from './monitors.js?v=47';
+import { PerfEngine, TESTS } from './perf.js?v=47';
+import { removeRemote, removeRemoteRec, pushRecs } from './cloud.js?v=47';
+import { loadTrips, clearTrips, deleteTrip, tserGet, tserDelete, tserClear, SER_LEGACY, loadPerf, savePerf, recSave, recList, recRows, recDelete } from './store.js?v=47';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const dur = (s) => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -48,7 +48,7 @@ export function initExtra(ctx) {
     $(id).addEventListener('change', () => { S.settings[key] = $(id).value; save(); });
   }
   $('#setPrice').addEventListener('input', () => { S.settings.price = Math.max(0, parseFloat($('#setPrice').value) || 0); save(); });
-  // ---- güncel pompa fiyatı (Opet; GitHub Actions 3 saatte bir fuel-prices.json üretir) ----
+  // ---- güncel pompa fiyatı (GitHub Actions 6 saatte bir fuel-prices.json üretir) ----
   let priceData = null;
   const priceNote = (t, err) => { const el = $('#priceNote'); el.textContent = t; el.style.color = err ? 'var(--bad)' : ''; };
   const priceFuel = () => st().priceFuel || (prof().fuel === 'diesel' ? 'motorin' : 'benzin');
@@ -58,7 +58,7 @@ export function initExtra(ctx) {
     const v = priceFuel() === 'motorin' ? prov.m : prov.b;
     box.innerHTML = v ? `${v.toFixed(2)} <small>₺/L</small>` : '—';
     const at = priceData.at ? new Date(priceData.at).toLocaleString('tr-TR') : '';
-    priceNote(`Opet · ${prov.n} · ${priceFuel() === 'motorin' ? 'Motorin' : 'Benzin 95'} · güncelleme: ${at}`);
+    priceNote(`${priceData.source || ''} · ${prov.n} · ${priceFuel() === 'motorin' ? 'Motorin' : 'Benzin 95'} · güncelleme: ${at}`);
     return v;
   }
   async function fetchPrice(manual) {

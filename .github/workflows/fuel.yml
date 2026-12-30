@@ -2,36 +2,29 @@ name: Yakıt fiyatları
 
 on:
   schedule:
-    - cron: '17 */3 * * *'
+    - cron: '17 */6 * * *'
+    - cron: '41 7 * * 1' # haftalık denetim: yalnızca bu çalışma hata (ve e-posta) verebilir
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/fuel.yml', '.github/scripts/fuel.py']
 
-# Opet fiyat servisi barındırma sunucusuna kapalı; GitHub'ın makinesi çekip fuel-prices.json'u sunucuya gönderir.
+# Fiyatlar Petrol Ofisi'nin herkese açık sayfasından alınır. Geçici hatalar işi başarısız saymaz:
+# sitede son iyi fiyat kalır; fiyat 3 günden eskiyse haftada en çok bir uyarı gelir.
 jobs:
   fiyat:
     runs-on: ubuntu-latest
     steps:
-      - name: Opet fiyatlarını çek
+      - uses: actions/checkout@v5
+      - name: Fiyatları çek
+        id: cek
+        continue-on-error: true
         run: |
-          curl -fsSL --retry 3 --retry-delay 5 --max-time 90 -A "Mozilla/5.0" -H "Origin: https://www.opet.com.tr" -H "Referer: https://www.opet.com.tr/" \
-            "https://api.opet.com.tr/api/fuelprices/allprices" -o all.json
-          python3 - <<'PY'
-          import json, datetime
-          rows = json.load(open('all.json', encoding='utf-8'))
-          by = {}
-          for d in rows:
-              e = by.setdefault(str(d['provinceCode']), {'n': d['provinceName'], 'b': [], 'm': []})
-              pr = {p['productCode']: p['amount'] for p in d['prices']}
-              if 'A100' in pr: e['b'].append(pr['A100'])
-              m = pr.get('A128', pr.get('A121'))
-              if m is not None: e['m'].append(m)
-          med = lambda a: sorted(a)[(len(a) - 1) // 2] if a else None
-          out = {'source': 'Opet', 'at': datetime.datetime.utcnow().isoformat() + 'Z',
-                 'provinces': {k: {'n': v['n'], 'b': med(v['b']), 'm': med(v['m'])} for k, v in by.items() if v['b'] or v['m']}}
-          assert len(out['provinces']) > 50, 'beklenenden az il'
-          json.dump(out, open('fuel-prices.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
-          print(len(out['provinces']), 'il')
-          PY
+          for i in 1 2 3; do python3 .github/scripts/fuel.py && exit 0; sleep 20; done
+          exit 1
       - name: Sunucuya gönder
+        if: steps.cek.outcome == 'success'
+        continue-on-error: true
         uses: burnett01/rsync-deployments@7.0.1
         with:
           switches: -avz
@@ -41,3 +34,14 @@ jobs:
           remote_port: 65002
           remote_user: ${{ secrets.SSH_USER }}
           remote_key: ${{ secrets.SSH_KEY }}
+      - name: Fiyat eskidi mi (haftalık)
+        if: github.event.schedule == '41 7 * * 1'
+        run: |
+          curl -fsS --retry 5 --retry-all-errors https://obd2.bilisimkod.com/fuel-prices.json -o live.json
+          python3 - <<'PY'
+          import datetime, json, sys
+          at = datetime.datetime.fromisoformat(json.load(open('live.json', encoding='utf-8'))['at'].replace('Z', '+00:00'))
+          days = (datetime.datetime.now(datetime.timezone.utc) - at).days
+          if days >= 3:
+              sys.exit(f'Sitedeki yakıt fiyatı {days} gündür güncellenmiyor')
+          PY

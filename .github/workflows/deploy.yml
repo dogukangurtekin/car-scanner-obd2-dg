@@ -10,8 +10,24 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: rsync ile sunucuya gönder
+        id: ilk
+        continue-on-error: true
+        uses: burnett01/rsync-deployments@7.0.1
+        with:
+          switches: -avz --delete --exclude=.git --exclude=.github --exclude=docs --exclude=README.md --exclude=fuel-prices.json --exclude=pyobd --exclude=tests
+          path: ./
+          remote_path: ${{ secrets.SSH_PATH }}
+          remote_host: ${{ secrets.SSH_HOST }}
+          remote_port: 65002
+          remote_user: ${{ secrets.SSH_USER }}
+          remote_key: ${{ secrets.SSH_KEY }}
+      - name: Bekle (geçici bağlantı hatası)
+        if: steps.ilk.outcome == 'failure'
+        run: sleep 45
+      - name: rsync ile sunucuya gönder (2. deneme)
+        if: steps.ilk.outcome == 'failure'
         uses: burnett01/rsync-deployments@7.0.1
         with:
           switches: -avz --delete --exclude=.git --exclude=.github --exclude=docs --exclude=README.md --exclude=fuel-prices.json --exclude=pyobd --exclude=tests
