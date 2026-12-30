@@ -1,13 +1,14 @@
-import { PIDS, GPS_PID, PID_BY_ID, PID_BY_KEY, STATUS_PID, DEFAULT_CHARTS, EXTRA_NAMES, alertOf } from './pids.js?v=44';
-import { SerialTransport, BleTransport, SimTransport } from './transport.js?v=44';
-import { ELM } from './elm.js?v=44';
-import { decodeVin, carLabel, lookupNhtsa } from './vin.js?v=44';
-import { dtcDescribe } from './dtc.js?v=44';
-import { drawGauge, drawLine } from './charts.js?v=44';
-import { loadSettings, saveSettings, activeProfile, conv, show, fuelFlowLps } from './calc.js?v=44';
-import { saveTrip, tserSave } from './store.js?v=44';
-import { initExtra } from './extra.js?v=44';
-import { initCloud, pushPending } from './cloud.js?v=44';
+import { PIDS, GPS_PID, PID_BY_ID, PID_BY_KEY, STATUS_PID, DEFAULT_CHARTS, EXTRA_NAMES, alertOf } from './pids.js?v=46';
+import { SerialTransport, BleTransport, SimTransport } from './transport.js?v=46';
+import { ELM } from './elm.js?v=46';
+import { decodeVin, carLabel, lookupNhtsa } from './vin.js?v=46';
+import { dtcDescribe } from './dtc.js?v=46';
+import { scanModules } from './scan.js?v=46';
+import { drawGauge, drawLine } from './charts.js?v=46';
+import { loadSettings, saveSettings, activeProfile, conv, show, fuelFlowLps } from './calc.js?v=46';
+import { saveTrip, tserSave } from './store.js?v=46';
+import { initExtra } from './extra.js?v=46';
+import { initCloud, pushPending } from './cloud.js?v=46';
 
 const $ = (s) => document.querySelector(s);
 const now = () => performance.now() / 1000;
@@ -189,6 +190,7 @@ async function pollLoop() {
   while (S.running) {
     const order = [...fastIds, ...(cycle % 3 === 0 ? midIds : []), ...(slowIds.length ? [slowIds[(cycle * 2) % slowIds.length], slowIds[(cycle * 2 + 1) % slowIds.length]] : [])];
     for (const id of order) {
+      await idle();
       if (!S.running) break;
       try {
         const b = await S.elm.readBytes(id);
@@ -200,6 +202,7 @@ async function pollLoop() {
         if (S.running) { termLog('sys', 'Hata: ' + e.message); await new Promise((r) => setTimeout(r, 300)); }
       }
     }
+    await idle();
     if (status && cycle % 20 === 0) {
       try { const b = await S.elm.readStatusBytes('01'); if (b) S.status = { bytes: b, t: now() }; } catch {}
     }
@@ -512,8 +515,44 @@ $('#selWin').addEventListener('change', render);
 // arıza kodları: kayıtlı + bekleyen + kalıcı
 const dtcRow = (c) => `<tr><td class="code">${c}</td><td>${dtcDescribe(c)}</td></tr>`;
 async function readCodes(mode) { try { return await S.elm.readDtcs(mode); } catch { return null; } }
+// Arıza okuma/tarama sırasında canlı veri sorgusu durur (adaptör ayarları değiştiği için)
+async function idle() { while (S.scanning && S.running) await new Promise((r) => setTimeout(r, 200)); }
+async function exclusive(fn) {
+  if (S.scanning) return toast('Okuma sürüyor, bekleyin', true);
+  S.scanning = true;
+  try { return await fn(); } finally { S.scanning = false; S.lastT = now(); }
+}
+let scanStop = false;
+$('#btnScan').addEventListener('click', () => {
+  if (S.scanning) { scanStop = true; return; }
+  if (!S.elm) return toast('Önce bağlanın', true);
+  const proto = String(S.elm.info.protocol).replace(/^A/, '');
+  if (proto !== '6' && proto !== '8') return toast('Ünite taraması şimdilik yalnızca CAN 11 bit araçlarda çalışır', true);
+  if ((val('0D') ?? 0) > 0) return toast('Taramayı araç dururken yapın', true);
+  const btn = $('#btnScan'), body = $('#scanBody'), info = $('#scanInfo');
+  scanStop = false; body.innerHTML = '';
+  exclusive(async () => {
+    btn.textContent = 'Taramayı durdur';
+    try {
+      const found = await scanModules(S.elm, {
+        protocol: proto, cancelled: () => scanStop || !S.running,
+        onProgress: (p, tx) => { info.textContent = `Taranıyor… %${Math.round(p * 100)} (${tx})`; },
+        onModule: (m) => {
+          const head = `<tr><td class="code">${m.tx}</td><td><b>${m.name}</b></td></tr>`;
+          const rows = m.dtcs == null ? '<tr><td></td><td class="na">Yanıt verdi ama arıza kodu listesi vermedi</td></tr>'
+            : m.dtcs.length ? m.dtcs.map((d) => `<tr><td class="code">${d.code}</td><td>${dtcDescribe(d.base)}</td></tr>`).join('') : '<tr><td></td><td class="ok">Arıza yok</td></tr>';
+          body.insertAdjacentHTML('beforeend', head + rows);
+        },
+      });
+      const n = found.reduce((a, m) => a + (m.dtcs?.length || 0), 0);
+      info.textContent = `${scanStop ? 'Durduruldu' : 'Bitti'}: ${found.length} ünite yanıt verdi, ${n} kod`;
+    } catch (e) { info.textContent = 'Tarama yarıda kaldı: ' + e.message; }
+    finally { btn.textContent = 'Tüm üniteleri tara'; }
+  });
+});
 $('#btnDtc').addEventListener('click', async () => {
   if (!S.elm) return toast('Önce bağlanın', true);
+  exclusive(async () => {
   try {
     const codes = await S.elm.readDtcs('03');
     $('#dtcCount').textContent = codes.length ? codes.length + ' kod' : 'Kayıtlı arıza yok';
@@ -521,7 +560,8 @@ $('#btnDtc').addEventListener('click', async () => {
     const pend = await readCodes('07'), perm = await readCodes('0A');
     const fill = (id, a) => { $(id).innerHTML = a == null ? '<tr><td class="na">Araç desteklemiyor / yanıt yok</td></tr>' : a.length ? a.map(dtcRow).join('') : '<tr><td class="ok">Yok</td></tr>'; };
     fill('#dtcPend', pend); fill('#dtcPerm', perm);
-  } catch (e) { toast(e.message, true); }
+  } catch (e) { $('#dtcCount').textContent = 'Okunamadı'; $('#dtcBody').innerHTML = '<tr><td colspan="2" class="na">Kodlar okunamadı; arıza olup olmadığı bilinmiyor.</td></tr>'; toast(e.message, true); }
+  });
 });
 $('#btnDtcClr').addEventListener('click', async () => {
   if (!S.elm) return toast('Önce bağlanın', true);

@@ -1,5 +1,6 @@
-import { PIDS, STATUS_PID } from './pids.js?v=44';
-import { decodeDtcs } from './dtc.js?v=44';
+import { PIDS, STATUS_PID } from './pids.js?v=46';
+import { decodeDtcs } from './dtc.js?v=46';
+import { dtcsFromCan } from './scan.js?v=46';
 
 const clean = (l) => l.replace(/^\d+:/, '').replace(/\s+/g, '').toUpperCase();
 const hexBytes = (s) => (s.match(/../g) || []).map((h) => parseInt(h, 16));
@@ -147,7 +148,15 @@ export class ELM {
   // Arıza kodları: '03' kayıtlı, '07' bekleyen, '0A' kalıcı
   async readDtcs(mode = '03') {
     const prefix = h2(parseInt(mode, 16) + 0x40);
-    return decodeDtcs(await this.cmd(mode, 8000), this.isCAN, prefix);
+    if (!this.isCAN) {
+      const lines = await this.cmd(mode, 8000);
+      if (!lines.some((l) => clean(l).startsWith(prefix))) throw new Error('Araçtan yanıt alınamadı' + (lines.length ? ': ' + lines.join(' ') : ''));
+      return decodeDtcs(lines, false, prefix);
+    }
+    // Başlıklar açık okunur: çok parçalı yanıtlar üniteye göre doğru birleşir
+    await this.cmd('ATH1');
+    try { return dtcsFromCan(await this.cmd(mode, 8000), mode, /[79]/.test(String(this.info.protocol).replace(/^A/, '')) ? 8 : 3); }
+    finally { await this.cmd('ATH0').catch(() => {}); }
   }
   async clearDtcs() { return this.cmd('04', 8000); }
 

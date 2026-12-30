@@ -158,8 +158,20 @@ export class SimTransport {
     while ((i = this.buf.indexOf('\r')) >= 0) {
       const c = this.buf.slice(0, i).trim().toUpperCase().replace(/ /g, '');
       this.buf = this.buf.slice(i + 1);
-      setTimeout(() => this.onData(this.reply(c) + '\r\r>'), 30 + Math.random() * 40);
+      const r = this.framed(c);
+      setTimeout(() => this.onData(r + '\r\r>'), 30 + Math.random() * 40);
     }
+  }
+  // ATH1 açıkken arıza yanıtları başlık (7E8) ve uzunluk baytıyla döner; 0x760 sanal ABS ünitesidir
+  framed(c) {
+    if (c === 'ATH1' || c === 'ATH0') this.headers = c === 'ATH1';
+    else if (c.startsWith('ATSH')) this.tx = c.slice(4);
+    else if (c === 'ATD') { this.headers = false; this.tx = ''; }
+    if (c === '19020D') return this.tx === '760' ? '768075902FF40351109' : 'NO DATA';
+    const r = this.reply(c);
+    if (!this.headers || !['03', '07', '0A'].includes(c)) return r;
+    const data = r.replace(/ /g, '');
+    return '7E8' + hex(data.length / 2) + data;
   }
   reply(c) {
     const k = this.car();

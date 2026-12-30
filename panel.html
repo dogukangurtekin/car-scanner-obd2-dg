@@ -11,11 +11,11 @@
 <script>try{var t=localStorage.getItem('theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="css/style.css?v=45">
+<link rel="stylesheet" href="css/style.css?v=46">
 </head>
 <body>
 <header>
-  <h1><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#04121c" stroke-width="2.4" stroke-linecap="round"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/></svg></span><span class="ttl"><span id="carName">OBD2 Panosu</span><small id="carSub">ELM327 · v44</small></span></h1>
+  <h1><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#04121c" stroke-width="2.4" stroke-linecap="round"><path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/></svg></span><span class="ttl"><span id="carName">OBD2 Panosu</span><small id="carSub">ELM327 · v46</small></span></h1>
   <div class="status">
     <span class="pill" id="stConn">Bağlı değil</span>
     <span class="pill mil" id="stMil" title="Motor arıza lambası">MIL —</span>
@@ -134,6 +134,11 @@
       <h3 style="margin-top:14px">Kalıcı kodlar (silinemeyen)</h3>
       <table><tbody id="dtcPerm"><tr><td style="color:var(--muted)">—</td></tr></tbody></table>
       <p style="color:var(--muted);font-size:13px">Silme, motor arıza lambasını ve donmuş verileri/hazır durumlarını sıfırlar; arıza sürüyorsa kod geri gelir. Silme sonrası emisyon testleri yeniden tamamlanmalıdır.</p>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <div class="row"><button class="btn alt" id="btnScan">Tüm üniteleri tara</button><span class="pill" id="scanInfo">—</span></div>
+      <p style="color:var(--muted);font-size:13px;margin:8px 0">ABS, airbag, gövde, gösterge gibi motor dışındaki üniteleri de sorar (yalnızca okuma, CAN 11 bit). Araç duruyor ve kontak açık olmalı; 1-2 dakika sürer. Her markada tüm üniteler yanıt vermeyebilir.</p>
+      <table><tbody id="scanBody"></tbody></table>
     </div>
     <div class="card" style="margin-top:12px">
       <div class="row"><button class="btn alt" id="btnFreeze">Freeze Frame oku</button><span class="pill" id="ffDtc">—</span></div>
@@ -261,6 +266,6 @@
     </div>
   </section>
 </main>
-<script type="module" src="js/app.js?v=44"></script>
+<script type="module" src="js/app.js?v=46"></script>
 </body>
 </html>
