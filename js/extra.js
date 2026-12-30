@@ -1,11 +1,11 @@
-import { PIDS, PID_BY_KEY, PID_BY_ID } from './pids.js?v=47';
-import { dtcDescribe } from './dtc.js?v=47';
-import { drawBars, drawLine, drawCombo } from './charts.js?v=47';
-import { conv, consConv, show, activeProfile, fuelFlowLps, estimateHp, FUEL, DEFAULT_PROFILE } from './calc.js?v=47';
-import { decodeReadiness, decodeMode06, MID_NAMES } from './monitors.js?v=47';
-import { PerfEngine, TESTS } from './perf.js?v=47';
-import { removeRemote, removeRemoteRec, pushRecs } from './cloud.js?v=47';
-import { loadTrips, clearTrips, deleteTrip, tserGet, tserDelete, tserClear, SER_LEGACY, loadPerf, savePerf, recSave, recList, recRows, recDelete } from './store.js?v=47';
+import { PIDS, PID_BY_KEY, PID_BY_ID, calcPid } from './pids.js?v=48';
+import { dtcDescribe } from './dtc.js?v=48';
+import { drawBars, drawLine, drawCombo } from './charts.js?v=48';
+import { conv, consConv, show, activeProfile, fuelFlowLps, estimateHp, FUEL, DEFAULT_PROFILE } from './calc.js?v=48';
+import { decodeReadiness, decodeMode06, MID_NAMES } from './monitors.js?v=48';
+import { PerfEngine, TESTS } from './perf.js?v=48';
+import { removeRemote, removeRemoteRec, pushRecs } from './cloud.js?v=48';
+import { loadTrips, clearTrips, deleteTrip, tserGet, tserDelete, tserClear, SER_LEGACY, loadPerf, savePerf, recSave, recList, recRows, recDelete } from './store.js?v=48';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const dur = (s) => `${String(Math.floor(s / 3600)).padStart(2, '0')}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -393,7 +393,9 @@ export function initExtra(ctx) {
       for (const p of PIDS) {
         const b = values[p.id];
         if (!b) continue;
-        const [x, u] = show(p, p.f(b[0] ?? 0, b[1] ?? 0, b[2] ?? 0, b[3] ?? 0), st());
+        const val = calcPid(p, b);
+        if (val == null) continue;
+        const [x, u] = show(p, val, st());
         rows.push(`<tr><td>${esc(p.name)}</td><td>${(x + ' ' + u).trim()}</td></tr>`);
       }
       $('#ffBody').innerHTML = dtc || rows.length ? rows.join('') : '<tr><td class="na">Araç freeze frame verisi vermedi (kayıtlı arıza yoksa normaldir).</td></tr>';

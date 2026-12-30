@@ -1,6 +1,6 @@
-import { PIDS, STATUS_PID } from './pids.js?v=47';
-import { decodeDtcs } from './dtc.js?v=47';
-import { dtcsFromCan } from './scan.js?v=47';
+import { PIDS, STATUS_PID, LONG_PIDS } from './pids.js?v=48';
+import { decodeDtcs } from './dtc.js?v=48';
+import { dtcsFromCan, parseIsoTp, moduleDtcs } from './scan.js?v=48';
 
 const clean = (l) => l.replace(/^\d+:/, '').replace(/\s+/g, '').toUpperCase();
 const hexBytes = (s) => (s.match(/../g) || []).map((h) => parseInt(h, 16));
@@ -13,6 +13,12 @@ function findResp(lines, prefix) {
     if (l.startsWith(prefix) && /^[0-9A-F]+$/.test(l)) return hexBytes(l.slice(prefix.length));
   }
   return null;
+}
+
+// Birden fazla ünite yanıt verdiyse (motor + şanzıman...) destek maskeleri birleştirilir
+function findMask(lines, prefix) {
+  const all = lines.map((l) => findResp([l], prefix)).filter((b) => b && b.length >= 4);
+  return all.length ? all.reduce((m, b) => m.map((x, i) => x | b[i]), [0, 0, 0, 0]) : null;
 }
 
 // Çok çerçeveli yanıtları (CAN "0:/1:" satırları veya K-line tekrarları) birleştirir
@@ -46,6 +52,8 @@ export class ELM {
     this.fast = true;
     this.isCAN = true;
     this.info = {};
+    this.uds = false;      // yeni araçlar: standart veriler Mode 01 yerine UDS 22 F4xx ile okunur (OBDonUDS)
+    this.scanOnly = false; // araç hattı canlı ama motor verisi yok: yalnızca ünite taraması yapılabilir
     this.t.onData = (s) => this._onData(s);
   }
 
@@ -87,11 +95,12 @@ export class ELM {
     for (const c of ['ATE0', 'ATL0', 'ATS0', 'ATH0', 'ATAT2', 'ATSTFF', 'ATSP' + protocol]) await this.cmd(c, 4000);
     const supported = new Set();
     let next = true;
-    for (const base of ['00', '20', '40', '60']) {
+    for (const base of ['00', '20', '40', '60', '80', 'A0', 'C0']) {
       if (!next) break;
-      const lines = base === '00' ? await this.firstPid(protocol) : await this.cmd('01' + base, 15000);
-      const b = findResp(lines, '41' + base);
-      if (!b || b.length < 4) {
+      const lines = base === '00' ? await this.firstPid(protocol) : await this.cmd(this.req(base), 15000);
+      const b = findMask(lines, this.res(base));
+      if (!b) {
+        if (base === '00' && this.scanOnly) break;
         if (base === '00') throw new Error('Araca bağlanılamadı: ' + (lines.join(' ') || 'yanıt yok') + ' (kontağı açtınız mı?)');
         break;
       }
@@ -118,9 +127,27 @@ export class ELM {
       lines = await this.cmd('0100', 12000).catch(() => []);
       if (findResp(lines, '4100')) { this.info.forced = p; return lines; }
     }
+    // Mode 01'e yanıt yok: OBDonUDS dene; o da yoksa hattın canlı olup olmadığına bak ("NO DATA" = hat var, yanıt veren yok)
+    let alive = null;
+    for (const p of ['6', '7', '8', '9']) {
+      await this.cmd('ATPC', 3000).catch(() => {});
+      await this.cmd('ATSP' + p, 4000);
+      const u = await this.cmd('22F400', 12000).catch(() => []);
+      if (findResp(u, '62F400')) { this.uds = true; this.info.forced = p; return u; }
+      if (!alive && u.length && u.every((l) => /^(NO DATA|7F[0-9A-F]{4})$/i.test(l))) alive = p;
+    }
+    if (alive) {
+      await this.cmd('ATSP' + alive, 4000);
+      this.scanOnly = true; this.info.forced = alive;
+      return [];
+    }
     await this.cmd('ATSP0', 4000).catch(() => {});
     return lines;
   }
+
+  req(id) { return (this.uds ? '22F4' : '01') + id; }
+  res(id) { return (this.uds ? '62F4' : '41') + id; }
+  get protoDigit() { return String(this.info.protocol || '').replace(/^A(?=.)/, ''); }
 
   async refreshVoltage() {
     const v = (await this.cmd('ATRV').catch(() => ['']))[0] || '';
@@ -130,18 +157,19 @@ export class ELM {
 
   // Mode 01 ham baytları (yanıt yoksa null)
   async readBytes(id) {
-    const lines = await this.cmd('01' + id + (this.fast ? '1' : ''), 3000);
-    return findResp(lines, '41' + id);
+    if (LONG_PIDS.has(id)) return joinResp(await this.cmd(this.req(id), 4000), this.res(id));
+    const lines = await this.cmd(this.req(id) + (this.fast && !this.uds ? '1' : ''), 3000);
+    return findResp(lines, this.res(id));
   }
 
   async readRaw(id) {
-    const b = findResp(await this.cmd('01' + id, 3000), '41' + id);
+    const b = findResp(await this.cmd(this.req(id), 3000), this.res(id));
     return b ? toHex(b) : null;
   }
 
   // PID 01 (MIL + monitör durumu) veya 41 (bu sürüş döngüsü): [A,B,C,D]
   async readStatusBytes(id = '01') {
-    const b = findResp(await this.cmd('01' + id, 4000), '41' + id);
+    const b = findResp(await this.cmd(this.req(id), 4000), this.res(id));
     return b && b.length >= 4 ? b.slice(0, 4) : null;
   }
 
@@ -155,10 +183,18 @@ export class ELM {
     }
     // Başlıklar açık okunur: çok parçalı yanıtlar üniteye göre doğru birleşir
     await this.cmd('ATH1');
-    try { return dtcsFromCan(await this.cmd(mode, 8000), mode, /[79]/.test(String(this.info.protocol).replace(/^A/, '')) ? 8 : 3); }
+    const idLen = /[79]/.test(this.protoDigit) ? 8 : 3;
+    try {
+      if (!this.uds) return dtcsFromCan(await this.cmd(mode, 8000), mode, idLen);
+      const req = { '03': '190208', '07': '190204' }[mode];
+      if (!req) throw new Error('Bu araçta desteklenmiyor');
+      const msgs = parseIsoTp(await this.cmd(req, 8000), idLen).filter((m) => m.data[0] === 0x59);
+      if (!msgs.length) throw new Error('Araçtan yanıt alınamadı');
+      return [...new Set(msgs.flatMap((m) => moduleDtcs(m.data).map((d) => d.code)))];
+    }
     finally { await this.cmd('ATH0').catch(() => {}); }
   }
-  async clearDtcs() { return this.cmd('04', 8000); }
+  async clearDtcs() { return this.cmd(this.uds ? '14FFFF33' : '04', 8000); }
 
   // Freeze frame (Mode 02): { dtc, values: { id: bytes } }
   async readFreezeFrame(ids) {
@@ -209,10 +245,15 @@ export class ELM {
   }
 
   async readVin() {
-    const b = joinResp(await this.cmd('0902', 8000), '4902');
-    if (!b) return '';
+    const b = this.uds || this.scanOnly ? null : joinResp(await this.cmd('0902', 8000), '4902');
+    if (!b) return this.isCAN ? this.udsVin() : '';
     const bytes = b[0] === 1 ? b.slice(1) : b;
     return bytes.filter((c) => c >= 48 && c < 91).map((c) => String.fromCharCode(c)).join('').slice(0, 17);
+  }
+
+  async udsVin() {
+    const b = joinResp(await this.cmd('22F190', 6000).catch(() => []), '62F190');
+    return b ? b.filter((c) => c >= 48 && c < 91).map((c) => String.fromCharCode(c)).join('').slice(0, 17) : '';
   }
 }
 

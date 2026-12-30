@@ -1,14 +1,14 @@
-import { PIDS, GPS_PID, PID_BY_ID, PID_BY_KEY, STATUS_PID, DEFAULT_CHARTS, EXTRA_NAMES, alertOf } from './pids.js?v=47';
-import { SerialTransport, BleTransport, SimTransport } from './transport.js?v=47';
-import { ELM } from './elm.js?v=47';
-import { decodeVin, carLabel, lookupNhtsa } from './vin.js?v=47';
-import { dtcDescribe } from './dtc.js?v=47';
-import { scanModules } from './scan.js?v=47';
-import { drawGauge, drawLine } from './charts.js?v=47';
-import { loadSettings, saveSettings, activeProfile, conv, show, fuelFlowLps } from './calc.js?v=47';
-import { saveTrip, tserSave } from './store.js?v=47';
-import { initExtra } from './extra.js?v=47';
-import { initCloud, pushPending } from './cloud.js?v=47';
+import { PIDS, GPS_PID, PID_BY_ID, PID_BY_KEY, STATUS_PID, DEFAULT_CHARTS, EXTRA_NAMES, alertOf, calcPid } from './pids.js?v=48';
+import { SerialTransport, BleTransport, SimTransport } from './transport.js?v=48';
+import { ELM } from './elm.js?v=48';
+import { decodeVin, carLabel, lookupNhtsa } from './vin.js?v=48';
+import { dtcDescribe } from './dtc.js?v=48';
+import { scanModules } from './scan.js?v=48';
+import { drawGauge, drawLine } from './charts.js?v=48';
+import { loadSettings, saveSettings, activeProfile, conv, show, fuelFlowLps } from './calc.js?v=48';
+import { saveTrip, tserSave } from './store.js?v=48';
+import { initExtra } from './extra.js?v=48';
+import { initCloud, pushPending } from './cloud.js?v=48';
 
 const $ = (s) => document.querySelector(s);
 const now = () => performance.now() / 1000;
@@ -88,7 +88,7 @@ const valsMap = () => {
 const newTrip = () => ({
   id: Date.now(), start: Date.now(), t: 0, dist: 0, fuel: 0, vmax: 0, rmax: 0, idle: 0, vsum: 0, vt: 0, cmax: -99,
   rpmH: new Array(8).fill(0), spdH: new Array(8).fill(0), inst: null, lph: null,
-  ser: { iv: 5, acc: 0, d: [], cols: [...new Set([...PIDS.map((p) => p.key), 'gpsAlt', 'lph', 'inst', 'fuel', 'dist'])] },
+  ser: { iv: 5, acc: 0, d: [], cols: [...new Set([...(S.defs?.length ? S.defs : PIDS).map((p) => p.key), '42', 'gpsAlt', 'lph', 'inst', 'fuel', 'dist'])] },
 });
 S.trip = newTrip();
 
@@ -195,7 +195,12 @@ async function pollLoop() {
       try {
         const b = await S.elm.readBytes(id);
         if (b) {
-          for (const p of S.byId.get(id)) onValue(p.key, p.f(b[0] ?? 0, b[1] ?? 0, b[2] ?? 0, b[3] ?? 0));
+          for (const p of S.byId.get(id)) {
+            const x = calcPid(p, b);
+            if (x == null) continue;
+            onValue(p.key, x);
+            if (p.alias && !S.byId.has(p.alias)) onValue(p.alias, x);
+          }
           count++;
         }
       } catch (e) {
@@ -244,7 +249,12 @@ async function connect() {
     tr.onClose = () => { if (S.running) keepAlive(tr); };
     const sup = await S.elm.init({ protocol: $('#selProto').value, fast: $('#selFast').value === '1' });
     S.defs = PIDS.filter((p) => sup.has(p.id));
-    if (!S.defs.length) throw new Error('Araç hiçbir standart PID bildirmedi.');
+    // Aynı PID'de birden çok sensör olabilir: aracın bildirmediği alt sensörler listeye girmesin
+    for (const id of new Set(S.defs.filter((p) => p.bit != null).map((p) => p.id))) {
+      const b = await S.elm.readBytes(id).catch(() => null);
+      if (b) S.defs = S.defs.filter((p) => p.id !== id || p.bit == null || b[0] & (1 << p.bit));
+    }
+    if (!S.defs.length && !S.elm.scanOnly) throw new Error('Araç hiçbir standart PID bildirmedi.');
     S.byId = new Map();
     for (const p of S.defs) (S.byId.get(p.id) ?? S.byId.set(p.id, []).get(p.id)).push(p);
     if (navigator.geolocation) S.defs.push(GPS_PID);
@@ -263,7 +273,8 @@ async function connect() {
       S.vin = v; S.car = decodeVin(v); updateCar(); buildInfo();
       if (v) X.onVin(v, S.car ? carLabel(S.car, S.online) : '');
     }).catch(() => {});
-    toast(`${S.defs.length} PID bulundu, okuma başladı`);
+    if (S.elm.scanOnly) toast('Araç hattı bulundu ama motor verisi gelmiyor. Kontak kapalı olabilir; elektrikli araçta Arıza Kodları sekmesinden "Tüm üniteleri tara" deneyin.', true);
+    else toast(`${S.defs.length} PID bulundu, okuma başladı`);
     setTimeout(showTestResult, 3500);
   } catch (e) {
     const msg = (e && (e.name ? e.name + ' — ' : '') + (e.message || '')) || String(e);
@@ -526,8 +537,8 @@ let scanStop = false;
 $('#btnScan').addEventListener('click', () => {
   if (S.scanning) { scanStop = true; return; }
   if (!S.elm) return toast('Önce bağlanın', true);
-  const proto = String(S.elm.info.protocol).replace(/^A/, '');
-  if (proto !== '6' && proto !== '8') return toast('Ünite taraması şimdilik yalnızca CAN 11 bit araçlarda çalışır', true);
+  const proto = S.elm.protoDigit;
+  if (!/^[6-9]$/.test(proto)) return toast('Bu araç eski K-hattı kullanıyor: ünite taraması yalnızca CAN araçlarda çalışır, motor kodları okunabilir', true);
   if ((val('0D') ?? 0) > 0) return toast('Taramayı araç dururken yapın', true);
   const btn = $('#btnScan'), body = $('#scanBody'), info = $('#scanInfo');
   scanStop = false; body.innerHTML = '';
@@ -535,12 +546,12 @@ $('#btnScan').addEventListener('click', () => {
     btn.textContent = 'Taramayı durdur';
     try {
       const found = await scanModules(S.elm, {
-        protocol: proto, cancelled: () => scanStop || !S.running,
-        onProgress: (p, tx) => { info.textContent = `Taranıyor… %${Math.round(p * 100)} (${tx})`; },
+        protocol: proto, make: S.online?.make || S.car?.make || '', cancelled: () => scanStop || !S.running,
+        onProgress: (p, tx) => { info.textContent = `Taranıyor… %${Math.floor(p * 100)} (${tx})`; },
         onModule: (m) => {
           const head = `<tr><td class="code">${m.tx}</td><td><b>${m.name}</b></td></tr>`;
           const rows = m.dtcs == null ? '<tr><td></td><td class="na">Yanıt verdi ama arıza kodu listesi vermedi</td></tr>'
-            : m.dtcs.length ? m.dtcs.map((d) => `<tr><td class="code">${d.code}</td><td>${dtcDescribe(d.base)}</td></tr>`).join('') : '<tr><td></td><td class="ok">Arıza yok</td></tr>';
+            : m.dtcs.length ? m.dtcs.map((d) => `<tr><td class="code">${d.code}</td><td>${dtcDescribe(d.code)}${d.state ? ` <span class="na">· ${d.state}</span>` : ''}</td></tr>`).join('') : '<tr><td></td><td class="ok">Arıza yok</td></tr>';
           body.insertAdjacentHTML('beforeend', head + rows);
         },
       });

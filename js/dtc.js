@@ -1,3 +1,4 @@
+import { DTC_DB, FAILURE_TYPE } from './dtcdb.js?v=48';
 // Mode 03 yanıtını kod listesine çevirir ve yaygın kodlara Türkçe açıklama verir.
 export function decodeDtcs(lines, isCAN, prefix = '43') {
   const out = [];
@@ -18,69 +19,17 @@ export function decodeDtcs(lines, isCAN, prefix = '43') {
   return out;
 }
 
-export const DTC_INFO = {
-  P0030: 'Lambda sondası ısıtıcı kontrol devresi (B1S1)',
-  P0101: 'MAF sensörü aralık/performans hatası',
-  P0102: 'MAF sensörü sinyali düşük',
-  P0103: 'MAF sensörü sinyali yüksek',
-  P0106: 'MAP sensörü aralık/performans hatası',
-  P0107: 'MAP sensörü sinyali düşük',
-  P0108: 'MAP sensörü sinyali yüksek',
-  P0112: 'Emme havası sıcaklık sensörü sinyali düşük',
-  P0113: 'Emme havası sıcaklık sensörü sinyali yüksek',
-  P0117: 'Soğutma suyu sıcaklık sensörü sinyali düşük',
-  P0118: 'Soğutma suyu sıcaklık sensörü sinyali yüksek',
-  P0121: 'Gaz kelebeği/pedal sensörü aralık hatası',
-  P0125: 'Kapalı çevrim için soğutma suyu sıcaklığı yetersiz (termostat?)',
-  P0128: 'Termostat: soğutma suyu sıcaklığı beklenenin altında',
-  P0130: 'Lambda sondası devre hatası (B1S1)',
-  P0131: 'Lambda sondası voltajı düşük (B1S1)',
-  P0132: 'Lambda sondası voltajı yüksek (B1S1)',
-  P0133: 'Lambda sondası yavaş tepki (B1S1)',
-  P0134: 'Lambda sondası sinyal yok (B1S1)',
-  P0135: 'Lambda sondası ısıtıcı devresi (B1S1)',
-  P0136: 'Lambda sondası devre hatası (B1S2)',
-  P0141: 'Lambda sondası ısıtıcı devresi (B1S2)',
-  P0171: 'Karışım çok fakir (Bank 1) — emme kaçağı, MAF, yakıt basıncı kontrol edin',
-  P0172: 'Karışım çok zengin (Bank 1)',
-  P0201: 'Enjektör devresi hatası, silindir 1',
-  P0202: 'Enjektör devresi hatası, silindir 2',
-  P0203: 'Enjektör devresi hatası, silindir 3',
-  P0204: 'Enjektör devresi hatası, silindir 4',
-  P0299: 'Turbo/Supercharger düşük basınç',
-  P0300: 'Rastgele/çoklu silindir ateşleme kaçırma',
-  P0301: 'Silindir 1 ateşleme kaçırma',
-  P0302: 'Silindir 2 ateşleme kaçırma',
-  P0303: 'Silindir 3 ateşleme kaçırma',
-  P0304: 'Silindir 4 ateşleme kaçırma',
-  P0325: 'Vuruntu sensörü 1 devre hatası',
-  P0335: 'Krank mili konum sensörü devre hatası',
-  P0340: 'Eksantrik mili konum sensörü devre hatası',
-  P0351: 'Ateşleme bobini A birincil/ikincil devre hatası',
-  P0352: 'Ateşleme bobini B birincil/ikincil devre hatası',
-  P0353: 'Ateşleme bobini C birincil/ikincil devre hatası',
-  P0354: 'Ateşleme bobini D birincil/ikincil devre hatası',
-  P0420: 'Katalitik konvertör verimi eşik altında (Bank 1)',
-  P0441: 'EVAP sistemi hatalı purge akışı',
-  P0442: 'EVAP sistemi küçük kaçak',
-  P0455: 'EVAP sistemi büyük kaçak (yakıt kapağı?)',
-  P0500: 'Araç hız sensörü hatası',
-  P0505: 'Rölanti kontrol sistemi hatası',
-  P0506: 'Rölanti devri beklenenden düşük',
-  P0507: 'Rölanti devri beklenenden yüksek',
-  P0562: 'Sistem voltajı düşük (akü/şarj)',
-  P0563: 'Sistem voltajı yüksek',
-  P0601: 'ECU bellek (checksum) hatası',
-  P0606: 'ECU işlemci hatası',
-  P0638: 'Gaz kelebeği aktüatör kontrol aralık hatası',
-  P1128: 'Uzun dönem yakıt düzeltme sınırı aşıldı (VW)',
-  P2096: 'Katalizör sonrası yakıt düzeltme çok fakir (B1)',
-  P2097: 'Katalizör sonrası yakıt düzeltme çok zengin (B1)',
-  P2106: 'Gaz kelebeği aktüatör kontrol sistemi — güç sınırlı',
-  P2187: 'Rölantide sistem çok fakir (Bank 1)',
-  P2188: 'Rölantide sistem çok zengin (Bank 1)',
-  U0100: 'Motor kontrol ünitesi (ECM) ile iletişim kaybı',
-  U0121: 'ABS kontrol ünitesi ile iletişim kaybı',
-};
+export const DTC_INFO = DTC_DB;
 
-export const dtcDescribe = (c) => DTC_INFO[c] || 'Açıklama sözlükte yok — kodu VW/Golf 5 1.6 FSI ile aratın.';
+const P0_AREA = { 0: 'yakıt/hava ölçümü', 1: 'yakıt/hava ölçümü', 2: 'yakıt enjeksiyonu', 3: 'ateşleme', 4: 'emisyon kontrolü', 5: 'hız/rölanti/yardımcı sistemler', 6: 'kontrol ünitesi', 7: 'şanzıman', 8: 'şanzıman', 9: 'şanzıman', A: 'hibrit/elektrikli tahrik', B: 'hibrit/elektrikli tahrik', C: 'hibrit/elektrikli tahrik' };
+const AREA = { P: 'motor/şanzıman', C: 'şasi (fren, direksiyon, süspansiyon)', B: 'gövde (airbag, konfor, aydınlatma)', U: 'üniteler arası iletişim' };
+// Üreticiye özel mi? (aynı kod her markada başka anlama gelir)
+export const isMakerCode = (c) => (c[0] === 'P' ? c[1] === '1' || /^P3[0-3]/.test(c) : c[1] === '1' || c[1] === '2');
+
+// Her koda bir açıklama verir; sözlükte yoksa hangi sisteme ait olduğunu söyler. "P0113-11" biçimi de kabul edilir.
+export function dtcDescribe(code) {
+  const [c, ftb] = String(code).split('-');
+  const area = c[0] === 'P' && /[02]/.test(c[1]) ? P0_AREA[c[2]] || AREA.P : AREA[c[0]] || 'bilinmeyen sistem';
+  const text = DTC_INFO[c] || (isMakerCode(c) ? `Üreticiye özel kod (${area}): anlamı markaya göre değişir, kodu aracın markasıyla aratın` : `Standart kod, sistem: ${area} (ayrıntılı açıklaması sözlükte yok)`);
+  return FAILURE_TYPE[ftb] ? `${text} (${FAILURE_TYPE[ftb]})` : text;
+}
